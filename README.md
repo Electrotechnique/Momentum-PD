@@ -18,6 +18,9 @@ and sold, including commercially, provided the source is made available under th
 Based on the [Momentum](https://github.com/ElectroTechnique/Momentum) V2.00 firmware (MIT), by
 way of Momentum-Dexed. The hardware, build guide and 3D models are in the Momentum repository.
 
+The magazine tones in `SDCard/SYX` are from [Mu:zines](https://www.muzines.co.uk), which
+archives 1980s UK music magazines; the patches belong to their authors.
+
 CZ, CZ-101, CZ-1000 and CZ-1 are Casio's names, used here only to say what the tones are
 compatible with. The engine is written from the published descriptions of phase distortion and
 the CZ tone data format, not from Casio's code or ROMs.
@@ -48,15 +51,18 @@ To set up a card with the starter patches:
    folder itself). The card then has:
    - `Bank1`: 16 starter patches (brass, basses, leads, strings, keys, bells, pads, effects)
    - `Banknames`: the names of the 8 banks, Bank 1 to Bank 8 (rename them on the Edit Banks page)
-   - `SYX`: the folder for CZ `.syx` files, to play with the tone browser or import
+   - `SYX`: 35 CZ tones printed in 1980s music magazines, to play with the tone browser or
+     import. Add your own CZ `.syx` files here
 4. Put the card in Momentum and switch on. Momentum makes the other folders (Bank2 to Bank8,
    Sequences, Performances) when it starts.
 
 A blank card works too: Momentum makes all the folders, with the init tone in Bank1, and names
 the banks Strings, Basses, Keys, FX, User 1 to User 4.
 
-The starter patches are designed for this repository (`tools/make_bank.py` makes them). No CZ
-factory or third-party tones are included: put your own `.syx` files in `SYX`.
+The starter patches are designed for this repository (`tools/make_bank.py` makes them). The
+tones in `SYX` are patches printed in UK music magazines in the 1980s, as
+SysEx from the [Mu:zines](https://www.muzines.co.uk) magazine archive. Their names are the
+files' names.
 
 ## Pages
 

@@ -27,7 +27,7 @@ For the blank card test, skip step 3.
 
 - [x] Blank card: the folders are made, the init tone plays, banks named Strings ... User 4
 - [ ] The repository's SDCard folder copied: Bank 1 lists 16 patches in order (PD Brass to
-  Brass Stack), each plays
+  Brass Stack), each plays; CZ Tones lists the 35 magazine tones in SYX, each plays
 
 ## 2. Pages and encoders
 - [x] Every page draws: Waves, Pitch Env (2), Lines, Detune, Timbre Env (2), Vibrato, Ctrl (2),
