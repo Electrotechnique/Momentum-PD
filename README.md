@@ -172,6 +172,8 @@ voices with two lines each (a CZ-101 has 8 lines, so 4 notes with two lines).
 ## Tools
 
 - `tools/make_bank.py SDCard/Bank1`: makes the starter bank from the tones designed in it
+- `tools/svg_to_4bpp.py images/pd-synthesis-lines.svg src/PDLogo.h PD_LOGO 240 60`: makes the
+  boot page logo from its SVG (no packages needed)
 - `tools/screenshot.py COM7 screen.png`: saves what's on the display, over USB serial (close
   the Serial Monitor first). Needs pyserial and Pillow
 - For testing pages without the buttons, the firmware also reads these over USB serial: `P`

@@ -28,6 +28,7 @@
 #include "Momentum20pt7b.h"
 #include "Yeysk12pt7b.h"
 #include "Yeysk16pt7b.h"
+#include "PDLogo.h"
 #include <ili9341_t3n_font_Arial.h>
 #include <ili9341_t3n_font_ArialBold.h>
 
@@ -190,16 +191,14 @@ FLASHMEM void renderBootUpPage()
   tft.setCursor(90, 82);
   tft.setFont(&Yeysk16pt7b);
   tft.setTextColor(ILI9341_YELLOW);
-  // "PHASE DISTORTION" and the version are centred under MOMENTUM
+  // The PD Synthesis logo and the version are centred under MOMENTUM (kept on the screen)
   int16_t mx, my;
   uint16_t mw, mh;
   tft.getTextBounds(F("MOMENTUM"), 90, 82, &mx, &my, &mw, &mh);
   int16_t centre = mx + mw / 2;
   tft.println(F("MOMENTUM"));
-  tft.setFont(Arial_16_Bold);
-  tft.setTextColor(ILI9341_CYAN);
-  tft.setTextDatum(TC_DATUM);
-  tft.drawString(F("PHASE DISTORTION"), centre, 128);
+  int16_t logoX = constrain(centre - PD_LOGO_W / 2, 0, tft.width() - PD_LOGO_W);
+  tft.writeRect4BPP(logoX, 128, PD_LOGO_W, PD_LOGO_H, PD_LOGO_PIXELS, PD_LOGO_PALETTE);
   tft.setTextColor(ILI9341_ORANGE);
   tft.setFont(Arial_16);
   tft.setTextDatum(TC_DATUM);
