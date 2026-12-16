@@ -1,26 +1,26 @@
-# Momentum-Dexed
+# Momentum-PD
 
-Port of Synth-Dexed to Momentum.
+Momentum with a phase distortion engine, after the Casio CZ-101/1000, in place of the
+subtractive one. It plays CZ tones: the parameters have the CZ's ranges, and CZ tone dumps load
+from `.syx` files on the SD card or over USB MIDI SysEx. It's the same hardware and the same
+interface: patches, banks, performances, the arpeggiator, the sequencer, the ensemble and reverb,
+MIDI and settings all work as on Momentum.
 
-Momentum with a six operator FM engine in place of the subtractive one. The engine is
-[Synth_Dexed](https://codeberg.org/dcoredump/Synth_Dexed), the Dexed/DX7 engine used by MicroDexed.
-It's the same hardware and the same interface: patches, banks, performances, the arpeggiator,
-the sequencer, the ensemble and reverb, MIDI and settings all work as on Momentum.
-
-**Version 1.00.** It runs on a Momentum (Teensy MicroMod): the pages, patches, the voice browser
-and the transfers to and from Dexed work, and 16 notes with the effects on use under 40% CPU.
-What's still to be checked on the hardware is in [TESTING.md](TESTING.md).
+**Version 1.00.** It runs on a Momentum (Teensy MicroMod). 16 notes of a two line tone use 35%
+CPU (the engine 28%), with the longest audio block 417 µs of the 1451 µs available. What's
+still to be checked on the hardware is in [TESTING.md](TESTING.md).
 
 ## Licence
 
-Synth_Dexed is GPLv3, so this firmware is GPLv3 (see LICENSE). It can be built and sold,
-including commercially, provided the source is made available under the same licence.
+GPLv3 (see LICENSE): the sequencer code comes from MicroDexed, which is GPLv3. It can be built
+and sold, including commercially, provided the source is made available under the same licence.
 
-Based on the [Momentum](https://github.com/ElectroTechnique/Momentum) V2.00 firmware (MIT).
-The hardware, build guide and 3D models are in that repository.
+Based on the [Momentum](https://github.com/ElectroTechnique/Momentum) V2.00 firmware (MIT), by
+way of Momentum-Dexed. The hardware, build guide and 3D models are in the Momentum repository.
 
-Credits: Dexed engine by Pascal Gauthier (asb2m10), DX synth engine by Raph Levien and the
-msfa team, Synth_Dexed by Holger Wirtz.
+CZ, CZ-101, CZ-1000 and CZ-1 are Casio's names, used here only to say what the tones are
+compatible with. The engine is written from the published descriptions of phase distortion and
+the CZ tone data format, not from Casio's code or ROMs.
 
 ## Building
 
@@ -30,24 +30,33 @@ Open this repository in PlatformIO, or from its root:
 pio run
 ```
 
+The engine also builds on a computer, for tests that need no hardware (g++):
+
+```
+cd test/host
+./run.sh                      # checks the engine; add .syx files to check their tones too
+./pd_test bank ../../SDCard/Bank1 out/bank.wav   # checks the starter bank, and renders it
+```
+
 ## SD card
 
-To set up a card with the starter patches and the DX7 banks:
+To set up a card with the starter patches:
 
 1. Get this repository's files: on GitHub, **Code > Download ZIP**, and unzip it (or clone it).
 2. Format the micro SD card as **FAT32**. Windows formats cards of up to 32 GB as FAT32.
 3. Copy everything **inside** the `SDCard` folder to the root of the card (not the `SDCard`
    folder itself). The card then has:
-   - `Bank1`: 32 starter patches, strings and brass
+   - `Bank1`: 16 starter patches (brass, basses, leads, strings, keys, bells, pads, effects)
    - `Banknames`: the names of the 8 banks, Bank 1 to Bank 8 (rename them on the Edit Banks page)
-   - `SYX`: DX7 voice banks from the [Dexed](https://github.com/asb2m10/dexed) project, to play
-     with the voice browser or import. Add your own `.syx` banks here
+   - `SYX`: the folder for CZ `.syx` files, to play with the tone browser or import
 4. Put the card in Momentum and switch on. Momentum makes the other folders (Bank2 to Bank8,
    Sequences, Performances) when it starts.
 
-A blank card works too: Momentum makes all the folders, with the init voice in Bank1, and the
-SYX folder is ready for `.syx` files. `tools/make_bank.py` makes a bank folder from voices in
-`.syx` files, as the starter bank was made.
+A blank card works too: Momentum makes all the folders, with the init tone in Bank1, and names
+the banks Strings, Basses, Keys, FX, User 1 to User 4.
+
+The starter patches are designed for this repository (`tools/make_bank.py` makes them). No CZ
+factory or third-party tones are included: put your own `.syx` files in `SYX`.
 
 ## Pages
 
@@ -56,118 +65,123 @@ secondary functions as Momentum (Perfm, Arp, Seq, MIDI, Settings).
 
 | Button | Pages | Encoders (TL, TR, BL, BR) |
 |---|---|---|
-| Osc → **Op** | 1 Frequency | Operator, Mode, Coarse, Fine |
-| | 2 Output | Operator, On/Off, Detune, Level |
-| | 3 Sensitivity | Operator, Velocity, Amp Mod, Rate Scale |
-| | 4 Envelope | Operator, Stage, Rate, Level |
-| | 5 Key Scaling | Operator, Break Point, Left Depth, Right Depth |
-| | 6 Scaling Curves | Operator, -, Left Curve, Right Curve |
-| Osc Mod → **Algo** | 1 Algorithm | Algorithm, Feedback, Osc Sync, Transpose |
-| | 2 Pitch Envelope | Stage, -, Rate, Level |
-| Filter → **LFO** | 1 | Speed, Delay, Pitch Depth, Amp Depth |
-| | 2 | Wave, Key Sync, Pitch Sens, - |
-| Filter Mod → **Ctrl** | 1 | Bend Range, Mono, Portamento, - |
-| | 2 | Wheel Range, Wheel Dest, AT Range, AT Dest |
-| Amp → **Envelope** | 1 Envelope | Attack, Decay, Decay 2, Release |
-| | 2 Tone | Cutoff, Resonance, Engine, - |
+| Osc → **DCO** | 1 Waves | Line, Wave 1, Wave 2, Octave |
+| | 2 Pitch Env | Line, Step, Rate, Level |
+| | 3 Pitch Env | Line, -, Sustain, End |
+| Osc Mod → **Lines** | 1 Lines | Line Select, Modulation, -, Line 1 Out |
+| | 2 Detune | Detune (+/-), Octave, Note, Fine |
+| Filter → **DCW** | 1 Timbre Env | Line, Step, Rate, Level |
+| | 2 Timbre Env | Line, Key Follow, Sustain, End |
+| Filter Mod → **Vib / Ctrl** | 1 Vibrato | Wave, Delay, Rate, Depth |
+| | 2 Bend & Portamento | Bend Range, Mono, Portamento, - |
+| | 3 Wheel & Aftertouch | Wheel Range, Wheel Dest, AT Range, AT Dest |
+| Amp → **DCA** | 1 Amp Env | Line, Step, Rate, Level |
+| | 2 Amp Env | Line, Key Follow, Sustain, End |
+| | 3 Velocity | Vel Amp, Vel Timbre, -, - |
 | FX | as Momentum | as Momentum |
 
-On every Op page the top left encoder selects the operator, and the page stays the same, so
-operators can be compared. Envelopes are edited a stage at a time. Pushing an encoder sets
-the parameter to a default. The Engine setting (Modern, Mark I, OPL, on the Tone page) is saved
-with the patch; patches saved before it was are Mark I, Synth_Dexed's default.
+On the line pages the top left encoder selects line 1 or 2, and the page stays the same, so the
+lines can be compared. The title is grey when the line select doesn't play that line (line 2
+with 1 or 1+1'). Envelopes are edited a step at a time, as on a CZ: Step selects 1 to the end
+step, Rate and Level set it. The drawing shows the steps, the selected one yellow, and the
+sustain step with **S** and a grey hold. Pushing an encoder sets the parameter to a default.
 
-The voice grid on the main page shows the 16 voices: blue while a key or the sustain pedal
-holds the note, dark blue while it fades out in its release.
+- **Waves**: the 8 CZ waves (1 Saw, 2 Square, 3 Pulse, 4 Double Sine, 5 Saw-Pulse, 6 Reso Saw,
+  7 Reso Triangle, 8 Reso Trapezoid). With Wave 2 on, the line plays wave 1 and wave 2 a cycle
+  each, as a CZ. Two resonance waves on a line share one window, as on a CZ. Waves only a SysEx
+  dump can set show as "SysEx" and play as the CZ plays them.
+- **Lines**: 1, 2, 1+1' (line 1 twice, the second detuned), 1+2' (line 2 detuned). Modulation
+  (Ring or Noise) acts on the second line; Line 1 Out Muted leaves only the modulated line.
+- **Timbre Env** page 1 also draws the waves at the level of the selected step.
+- **Wheel Dest / AT Dest**: Vibrato, Timbre (adds to the DCW), Tremolo, or any of them together.
+- **Velocity**: a CZ-101 has none; 0-9 for the amplitude and the timbre. Saved with the patch.
 
-## Envelope macros
+The main page shows the line select and the waves of the lines played (top right). The voice
+grid shows the 16 voices: blue while a key or the sustain pedal holds the note, dark blue while
+it fades out in its release.
 
-The Envelope page (Amp button) changes the envelope rates of all six operators at once:
-Attack (rate 1), Decay (rate 2), Decay 2 (rate 3, how fast the sound settles to its sustain
-level) and Release (rate 4). -50 to +50, + is slower, push for 0. They are saved with the
-patch and the voice keeps its own rates (Op page 4 shows and edits those). Exported .syx files
-have the macros put into the rates. They can also be assigned to the performance encoders.
+The performance encoders can be given vibrato rate, depth, delay and wave, detune fine and
+note, octave, line select, modulation, wheel and aftertouch range, velocity and portamento.
 
 ## Patches
 
-Patches are saved in the bank folders as on Momentum. A patch holds the DX7 voice (155 bytes,
-as hex) and Momentum's settings: effects, controllers, tone filter, engine, operator on/off and
-envelope macros. Patches from the subtractive Momentum load as the init voice, with their name
-and effects.
+Patches are saved in the bank folders as on Momentum. A patch holds the tone (133 bytes, as
+hex) and Momentum's settings: effects, controllers, velocity. Patches from the subtractive
+Momentum or Momentum-Dexed load as the init tone, with their name and effects.
 
-A DX7 voice from outside (an imported or browsed `.syx` file, or SysEx from Dexed) has no place
-for Momentum's settings: it gets the effects of the patch that was playing, and the defaults for
-the rest (controllers, tone filter, envelope macros, all operators on, the Mark I engine).
+A CZ tone from outside (an imported or browsed `.syx` file, or SysEx) has no place for
+Momentum's settings: it gets the effects of the patch that was playing, and the defaults for
+the rest (controllers, velocity off).
 
-DX7 `.syx` files on the SD card go in a folder called `SYX`. On the Edit Banks page (from Save),
-push **DX7 .syx**:
+## CZ .syx files
 
-- **Bank** (bottom left): the bank to import into, export or send
-- **Import File** (bottom right): turn to choose a file, push to add its voices to the bank as
-  new patches (32 voice banks and single voices). Saving 32 patches takes a few seconds: a box
-  shows the progress
-- Top left: turn to choose, push to do it:
-  - **Export Bank**: save the bank as 32 voice `.syx` files named after the bank (a bank of
-    more than 32 patches makes several files; the last one is filled with init voices)
-  - **Send Voice**: send the voice playing now over USB MIDI as a single voice dump, with
-    any unsaved edits
-  - **Send Bank**, **Send 33-64**, **Send 65-96**, **Send 97-128**: send 32 patches of the
-    bank over USB MIDI as a 32 voice bank dump (filled with init voices after the last patch)
+`.syx` files go in the `SYX` folder of the SD card. A file holds one or more tone dumps:
+CZ-101/1000/3000/5000 dumps (264 bytes a tone) or CZ-1 dumps (296 bytes a tone, with a
+name). A tone takes its CZ-1 name if it has one (other than "init"), or else the file's name,
+numbered when the file holds several.
 
-Sent and exported voices have the envelope macros put into the rates and the patch name as
-the voice name. Effects and controller settings stay on Momentum: a DX7 voice has no place
-for them.
+On the Edit Banks page (from Save), push **CZ .syx**:
 
-## Voice browser
+- **Bank** (bottom left): the bank to import into
+- **Import File** (bottom right): turn to choose a file, push to add its tones to the bank as
+  new patches. A box shows the progress while they are saved, then the first new one plays
+- **Cancel** (top right)
 
-The voices in the `SYX` folder can be played without importing them. On the Recall page, push
-**DX7 Voices** (top left):
+## Tone browser
+
+The tones in the `SYX` folder can be played without importing them. On the Recall page, push
+**CZ Tones** (top left):
 
 - **File** (bottom left): the .syx file
-- **Voice** (bottom right): the voice. It plays once the encoder stops, so play the keyboard
-  while turning. Push to keep the voice and go back to the main page (unsaved)
-- **Save** (top left), or the Save button: save the voice as a patch, choosing the bank, slot
+- **Tone** (bottom right): the tone. It plays once the encoder stops, so play the keyboard
+  while turning. Push to keep the tone and go back to the main page (unsaved)
+- **Save** (top left), or the Save button: save the tone as a patch, choosing the bank, slot
   and name as usual
 - **Cancel** (top right): back to the patch that was playing
 
-The voices play through the effects of the patch that was playing when the browser opened,
-with the defaults for the rest, as imported voices.
+## SysEx over USB
 
-## Dexed on a computer
+A CZ tone dump received over USB MIDI (the USB-C port or the USB host port) becomes the current
+tone, keeping the effects; its name shows for a moment. Save it to keep it. Both the CZ-101/1000
+format and the CZ-1 format load.
 
-Momentum works with the [Dexed](https://asb2m10.github.io/dexed/) plugin or standalone app as a
-DX7 would, over USB MIDI. In Dexed's PARM panel, set DX7 In and DX7 Out to Momentum. (Windows
-lets only one program open a MIDI port: close any other that has Momentum's.)
+Only complete dump messages are read, as a librarian or a `.syx` file player sends them. The
+CZ's own transfer, where the two sides answer each other, isn't done: Momentum can't ask a CZ
+for a tone or send one to a CZ. SysEx on the DIN MIDI input isn't read.
 
-DX7 SysEx received over USB MIDI (the USB-C port or the USB host port):
+## How close to a CZ
 
-- single voice dump (in Dexed, send the program from the CART window's right-click menu):
-  becomes the current voice, keeping the effects (save it to keep it)
-- 32 voice bank dump (send the cartridge): the voices are added to the current bank as new
-  patches, with a progress box while they are saved
-- voice parameter changes: applied live, so the Dexed plugin can be used as an editor
-- dump requests: Momentum answers as a DX7 does, with the voice playing now or with patches
-  1-32 of the current bank
+The tone data and its ranges are the CZ's, and the structure is the same: two lines, waves and
+their windows, line select, ring and noise modulation, detune, vibrato, 8-step DCO, DCW and DCA
+envelopes with sustain and end, key follow. Casio never published the exact curves, so these
+are estimates, set by ear and from published measurements, in `src/PDEngine.cpp`:
 
-Sending (Send Voice and Send Bank on the DX7 .syx page, above) goes to the USB-C port (to
-Dexed on the computer) and the USB host port.
+- How long a rate takes: DCA and DCW from about 100 s at rate 0 to 4 ms at 99; DCO from about
+  4 minutes to under a millisecond. Times are for the full range; shorter moves take less
+- The DCA level law (0.5 dB a step below 99)
+- The pitch envelope: up to level 64 an eighth of a semitone a step, then 2 semitones a step
+- Vibrato: rate 99 is 35 Hz, depth 99 is ±12 semitones, delay steps of 10 ms
+- Key follow: up to 75% shorter DCA times and 85% less DCW at the top of the keyboard
+- The shapes of the waves and windows between DCW 0 and 99
+- Ring modulation (the second line times the first) and noise modulation (the second line
+  times white noise)
+
+Also: the output is cleaner than a CZ's (no 12-bit converter hiss or aliasing), there are 16
+voices with two lines each (a CZ-101 has 8 lines, so 4 notes with two lines).
 
 ## Tools
 
+- `tools/make_bank.py SDCard/Bank1`: makes the starter bank from the tones designed in it
 - `tools/screenshot.py COM7 screen.png`: saves what's on the display, over USB serial (close
-  the Serial Monitor first)
-- `tools/png_to_4bpp.py`: makes a C header from a PNG for the display, as the Dexed logo on
-  the boot page (`src/DexedLogo.h`)
-
-- `tools/make_bank.py`: makes a bank folder (patch files and their index) from voices in
-  `.syx` banks
-
-The first two need Python with pyserial and Pillow; make_bank.py needs only Python.
+  the Serial Monitor first). Needs pyserial and Pillow
+- For testing pages without the buttons, the firmware also reads these over USB serial: `P`
+  and a byte goes to that page (the `State` value), `E`, an encoder number (0 TR, 1 BR, 2 TL,
+  3 BL) and a signed byte turns it that many counts, `U` and an encoder number pushes it
 
 ## Not done yet
 
-- Output level on hardware (volume scaling). The load test is done: 16 notes at a high tempo
-  with the ensemble and reverb fully on use 38-39% CPU, with no audio dropouts
+- Output level on the hardware against the other Momentum firmwares (the engine output gain is
+  0.2, `PD_ENGINE_GAIN` in VoiceGroup.h)
+- Sending tones (SysEx or `.syx` export) and the CZ's handshake transfer
 - SysEx on the DIN MIDI input (needs a larger SysEx buffer for the MIDI library)
-- MIDI clock sync of the LFO (the DX7 LFO has none)
-- Panel legends for the new area names (Op, Algo, LFO, Ctrl, Tone)
+- Panel legends for the new area names (DCO, Lines, DCW, Vib/Ctrl, DCA)

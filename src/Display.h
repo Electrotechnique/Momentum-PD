@@ -21,14 +21,13 @@
 #define DISPLAY_FRAME_MS 30    // Minimum time between screen refreshes (~33fps max)
 #define DISPLAY_THREAD_TICKS 1 // Display thread time slice in 1ms ticks. Main loop (MIDI) waits at most this long
 #define DISPLAY_THREAD_STACK 8192 // bytes. TeensyThreads' default 1KB was too small for font and String rendering.
-                                  // About 750 bytes are used with the FM pages (CPUMonitor())
+                                  // See the display stack figure of CPUMonitor()
 #define DISPLAY_STACK_FILL 0xA5   // Unused stack pattern, for measuring the most stack used
 
 #include <utils.h>
 #include "Momentum20pt7b.h"
 #include "Yeysk12pt7b.h"
 #include "Yeysk16pt7b.h"
-#include "DexedLogo.h"
 #include <ili9341_t3n_font_Arial.h>
 #include <ili9341_t3n_font_ArialBold.h>
 
@@ -191,13 +190,16 @@ FLASHMEM void renderBootUpPage()
   tft.setCursor(90, 82);
   tft.setFont(&Yeysk16pt7b);
   tft.setTextColor(ILI9341_YELLOW);
-  // The Dexed logo and the version are centred under MOMENTUM
+  // "PHASE DISTORTION" and the version are centred under MOMENTUM
   int16_t mx, my;
   uint16_t mw, mh;
   tft.getTextBounds(F("MOMENTUM"), 90, 82, &mx, &my, &mw, &mh);
   int16_t centre = mx + mw / 2;
   tft.println(F("MOMENTUM"));
-  tft.writeRect4BPP(centre - DEXED_LOGO_W / 2, 108, DEXED_LOGO_W, DEXED_LOGO_H, DEXED_LOGO_PIXELS, DEXED_LOGO_PALETTE);
+  tft.setFont(Arial_16_Bold);
+  tft.setTextColor(ILI9341_CYAN);
+  tft.setTextDatum(TC_DATUM);
+  tft.drawString(F("PHASE DISTORTION"), centre, 128);
   tft.setTextColor(ILI9341_ORANGE);
   tft.setFont(Arial_16);
   tft.setTextDatum(TC_DATUM);
@@ -1089,7 +1091,7 @@ FLASHMEM void renderPatchRecallPage()
   renderCorners();
 }
 
-#include "FMDisplay.h"
+#include "PDDisplay.h"
 
 FLASHMEM void renderFXPage(size_t no)
 {
@@ -1244,7 +1246,7 @@ FLASHMEM void renderMainPage()
   renderCorners();
   renderMIDI();
   renderVoiceGrid();
-  renderMainPageFM();
+  renderMainPagePD();
 }
 
 FLASHMEM void renderPerformanceName()
@@ -1607,10 +1609,7 @@ FLASHMEM void enableScope(boolean enable)
 // Locks the scope timebase to the waveform.
 float scopePeriodSamples()
 {
-  int lowest = 128;
-  for (uint8_t i = 0; i < global.maxVoices(); i++)
-    if (global.dexed.voices[i].live && global.dexed.voices[i].midi_note < lowest)
-      lowest = global.dexed.voices[i].midi_note; // After the voice's transpose
+  uint8_t lowest = groupvec[activeGroupIndex]->lowestNote(); // As played: after the octave
   if (lowest > 127)
     return 0.0f;
   return AUDIO_SAMPLE_RATE_EXACT / (NOTEFREQS[lowest] * tuningCentsFrac);
@@ -1659,7 +1658,7 @@ void displayThread()
     // Render into the frame buffer while holding the lock, so the main loop can't change
     // the Strings, encoder map and lists being drawn. The SPI transfer below runs without it.
     displayLock.lock();
-    if (fmProgress.active)
+    if (pdProgress.active)
     {
       renderProgressOverlay(); // Over the last frame: the page may be changing meanwhile
     }
@@ -1704,35 +1703,29 @@ void displayThread()
       case State::SETTINGS:
         renderSettingsPage();
         break;
-      case State::OPPAGE1:
-        renderOpPage(1);
+      case State::DCOPAGE1:
+        renderDCOPage(1);
         break;
-      case State::OPPAGE2:
-        renderOpPage(2);
+      case State::DCOPAGE2:
+        renderDCOPage(2);
         break;
-      case State::OPPAGE3:
-        renderOpPage(3);
+      case State::DCOPAGE3:
+        renderDCOPage(3);
         break;
-      case State::OPPAGE4:
-        renderOpPage(4);
+      case State::LINEPAGE1:
+        renderLinePage(1);
         break;
-      case State::OPPAGE5:
-        renderOpPage(5);
+      case State::LINEPAGE2:
+        renderLinePage(2);
         break;
-      case State::OPPAGE6:
-        renderOpPage(6);
+      case State::DCWPAGE1:
+        renderDCWPage(1);
         break;
-      case State::ALGOPAGE1:
-        renderAlgoPage(1);
+      case State::DCWPAGE2:
+        renderDCWPage(2);
         break;
-      case State::ALGOPAGE2:
-        renderAlgoPage(2);
-        break;
-      case State::LFOPAGE1:
-        renderLfoPage(1);
-        break;
-      case State::LFOPAGE2:
-        renderLfoPage(2);
+      case State::VIBPAGE:
+        renderVibPage();
         break;
       case State::CTRLPAGE1:
         renderCtrlPage(1);
@@ -1740,11 +1733,14 @@ void displayThread()
       case State::CTRLPAGE2:
         renderCtrlPage(2);
         break;
-      case State::ENVPAGE1:
-        renderEnvPage();
+      case State::DCAPAGE1:
+        renderDCAPage(1);
         break;
-      case State::TONEPAGE1:
-        renderTonePage();
+      case State::DCAPAGE2:
+        renderDCAPage(2);
+        break;
+      case State::DCAPAGE3:
+        renderDCAPage(3);
         break;
       case State::SYXPAGE:
         renderSyxPage();

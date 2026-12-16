@@ -131,7 +131,7 @@ void myNoteOn(byte channel, byte note, byte velocity);
 FLASHMEM void playNote(uint8_t note);
 FLASHMEM void setCurrentPatchData();
 FLASHMEM void updatePatchnameAndIndex(String name, uint32_t index, uint32_t UID);
-FLASHMEM void storeVoiceInCurrentPatch();
+FLASHMEM void storeToneInCurrentPatch();
 FLASHMEM void recallPatch(uint8_t bank, long patchUID);
 FLASHMEM void silence();
 FLASHMEM bool startPatchSaving();
@@ -154,8 +154,8 @@ void buttonCallback(unsigned button_idx, int state);
 #include "Display.h"
 #include "Settings.h"
 #include "FirmwareUpdate.h"
-#include "FMSysex.h"
-#include "FMVoiceBrowser.h"
+#include "CZSysex.h"
+#include "PDVoiceBrowser.h"
 
 boolean firstPatchLoaded = false;
 
@@ -183,7 +183,7 @@ FLASHMEM void setup()
     AudioMemory(60);
     sequencer_timer.begin(sequencer, currentSequence.tempo_us / 2.0f, false);
     checkFirstRun();
-    // One voice group: the Dexed FM engine
+    // One voice group: the phase distortion engine
     groupvec.push_back(new VoiceGroup{global});
     setUpSettings();
     SD.setMediaDetectPin(pinCD);
@@ -242,7 +242,7 @@ FLASHMEM void setup()
     usbMIDI.setHandleContinue(myMIDIClockContinue);
     usbMIDI.setHandleStart(myMIDIClockStart);
     usbMIDI.setHandleStop(myMIDIClockStop);
-    usbMIDI.setHandleSystemExclusive(fmSysexHandler); // DX7 voices and banks
+    usbMIDI.setHandleSystemExclusive(czSysexHandler); // CZ tones
     if (DEBUG)
         Serial.println(F("USB Client MIDI Listening"));
 
@@ -273,7 +273,7 @@ FLASHMEM void setup()
     usbHostMIDI.setHandleContinue(myMIDIClockContinue);
     usbHostMIDI.setHandleStart(myMIDIClockStart);
     usbHostMIDI.setHandleStop(myMIDIClockStop);
-    usbHostMIDI.setHandleSystemExclusive(fmSysexHandler); // DX7 voices and banks
+    usbHostMIDI.setHandleSystemExclusive(czSysexHandler); // CZ tones
     if (DEBUG)
         Serial.println(F("USB HOST MIDI Class Compliant Listening"));
 
@@ -291,6 +291,7 @@ FLASHMEM void setup()
     // Read global tuning from EEPROM
     tuningCents = getTuningCents();
     tuningCentsFrac = 1.0f + (tuningCents * CENTSFRAC);
+    groupvec[activeGroupIndex]->setMasterTune(tuningCents);
     // Read arpeggiator settings from EEPROM
     arpDivision = getArpDivision();
     arpRange = getArpRange();
@@ -310,7 +311,7 @@ FLASHMEM void setup()
     { groupvec[activeGroupIndex]->shedVoice(); };
 
     assignStrings();
-    fmAssignStrings();
+    pdAssignStrings();
     assignParametersForPerformanceEncoders();
     setupDisplay();
     setEncodersState(state);
@@ -431,7 +432,7 @@ FLASHMEM void updatePatchnameAndIndex(String name, uint32_t index, uint32_t UID)
     setPatchNoAndNameForDisp(String(index), name);
 }
 
-// Channel aftertouch (pressure): Dexed's AT Range and AT Dest on the Ctrl page
+// Channel aftertouch (pressure): AT Range and AT Dest on the Ctrl page
 void myAfterTouch(byte channel, byte pressure)
 {
     if (midiDiscard)
@@ -443,7 +444,7 @@ void myPitchBend(byte channel, int bend)
 {
     if (midiDiscard)
         return; // Panic is flushing the MIDI inputs
-    groupvec[activeGroupIndex]->pitchBend(bend); // Range is set in Dexed (setPitchbendRange)
+    groupvec[activeGroupIndex]->pitchBend(bend); // Range: setPitchbendRange()
 }
 
 // MIDI CC
@@ -498,28 +499,10 @@ FLASHMEM void myControlChange(byte channel, byte control, byte value)
     {
         // Portamento time 0-99, 0 = off
         currentPatch.PortamentoTime = value * 99 / 127;
-        groupvec[activeGroupIndex]->setPortamento(0, 0, currentPatch.PortamentoTime);
+        groupvec[activeGroupIndex]->setPortamento(currentPatch.PortamentoTime);
         String str = currentPatch.PortamentoTime == 0 ? String(F("Off")) : String(currentPatch.PortamentoTime);
         if (!setEncValue(CCglide, value, str))
             showCurrentParameterOverlay(ParameterStrMap[CCglide], str);
-        break;
-    }
-    case CCfilterfreq:
-    {
-        currentPatch.FilterFreq = value;
-        groupvec[activeGroupIndex]->setFilterCutoff(value / 127.0f);
-        String str = String(int(value * 100 / 127.0f + 0.5f)) + F("%");
-        if (!setEncValue(CCfilterfreq, value, str))
-            showCurrentParameterOverlay(ParameterStrMap[CCfilterfreq], str);
-        break;
-    }
-    case CCfilterres:
-    {
-        currentPatch.FilterRes = value;
-        groupvec[activeGroupIndex]->setFilterResonance(value / 127.0f);
-        String str = String(int(value * 100 / 127.0f + 0.5f)) + F("%");
-        if (!setEncValue(CCfilterres, value, str))
-            showCurrentParameterOverlay(ParameterStrMap[CCfilterres], str);
         break;
     }
     case CCallnotesoff:
@@ -589,7 +572,7 @@ FLASHMEM void myControlChange(byte channel, byte control, byte value)
     }
     case CCmonomode:
     {
-        // Dexed mono mode is on or off. MIDI CC 126 (mono operation) also turns it on.
+        // Mono mode is on or off. MIDI CC 126 (mono operation) also turns it on.
         currentPatch.MonophonicMode = value ? 1 : 0;
         groupvec[activeGroupIndex]->setMonophonic(currentPatch.MonophonicMode);
         String str = currentPatch.MonophonicMode ? F("On") : F("Off");
@@ -1005,25 +988,17 @@ FLASHMEM void setCurrentPatchData()
     updateDisplay = false; // Don't show each parameter on the display as they are all updated.
     VoiceGroup *vg = groupvec[activeGroupIndex];
     {
-        AudioUpdateLock lock; // Dexed renders from the voice data
-        // Only when it changes: setEngineType() stops the sounding notes and resets the controllers
-        // (set again below)
-        if (vg->getEngineType() != currentPatch.EngineType)
-            vg->setEngineType(currentPatch.EngineType);
-        if (currentPatch.VoiceValid)
-            vg->setVoiceData(currentPatch.Voice);
+        PDTone tone;
+        if (currentPatch.ToneValid && pdUnpackTone(currentPatch.Tone, tone))
+            vg->setTone(tone);
         else
-            vg->loadInitVoice();
-        vg->setOpMask(currentPatch.OpEnabled);
-        for (uint8_t i = 0; i < 4; i++)
-            vg->setEnvMacro(i, (int8_t)currentPatch.EnvMacro[i] - 50);
+            vg->loadInitTone();
     }
+    vg->setVelocitySens(currentPatch.VelocityAmp, currentPatch.VelocityTimbre);
     vg->setModWheelController(currentPatch.ModWheelRange, currentPatch.ModWheelTarget);
     vg->setAftertouchController(currentPatch.AftertouchRange, currentPatch.AftertouchTarget);
     myControlChange(midiChannel, pitchbendrange, currentPatch.PitchBend);
     myControlChange(midiChannel, CCglide, (currentPatch.PortamentoTime * 127 + 98) / 99);
-    myControlChange(midiChannel, CCfilterfreq, currentPatch.FilterFreq);
-    myControlChange(midiChannel, CCfilterres, currentPatch.FilterRes);
     myControlChange(midiChannel, CCensemblefxamt, currentPatch.EnsembleEffectAmt);
     myControlChange(midiChannel, CCensemblefxmix, currentPatch.EnsembleEffectMix);
     myControlChange(midiChannel, CCreverbfxtime, currentPatch.ReverbEffectTime);
@@ -1039,12 +1014,11 @@ FLASHMEM void setCurrentPatchData()
         Serial.printf("Set Patch: %s UID: %u\n", currentPatch.PatchName, (unsigned)vg->getUID());
 }
 
-// Copies the engine's current FM voice into currentPatch, ready to save
-FLASHMEM void storeVoiceInCurrentPatch()
+// Copies the engine's current tone into currentPatch, ready to save
+FLASHMEM void storeToneInCurrentPatch()
 {
-    groupvec[activeGroupIndex]->getVoiceData(currentPatch.Voice);
-    currentPatch.VoiceValid = true;
-    currentPatch.OpEnabled = groupvec[activeGroupIndex]->getOpMask();
+    pdPackTone(groupvec[activeGroupIndex]->getTone(), currentPatch.Tone);
+    currentPatch.ToneValid = true;
 }
 
 // Scales the encoder inc/decrement depending on the range to traverse
@@ -1119,12 +1093,12 @@ FLASHMEM void encoderCallback(unsigned enc_idx, int value, int delta)
     if (encMap[enc_idx].active)
     {
         int8_t newDelta = encScaling(&encMap[enc_idx], delta);
-        if (fmEncoderTurn(&encMap[enc_idx], newDelta))
-            return; // FM parameter or operator/stage selector
+        if (pdEncoderTurn(&encMap[enc_idx], newDelta))
+            return; // Tone parameter or line/step selector
         if (syxEncoderTurn(&encMap[enc_idx], newDelta))
             return; // .syx page
         if (vbEncoderTurn(&encMap[enc_idx], newDelta))
-            return; // Voice browser
+            return; // Tone browser
         switch (encMap[enc_idx].Parameter)
         {
         case kbdOct:
@@ -1454,9 +1428,9 @@ FLASHMEM void encoderButtonCallback(unsigned enc_idx, int buttonState)
 
     if (encMap[enc_idx].Push && encMap[enc_idx].active)
     {
-        if (fmEncoderPush(&encMap[enc_idx]) || // FM parameter: back to the init voice value
-            syxEncoderPush(&encMap[enc_idx]) || // .syx page: import, export, open
-            vbEncoderPush(&encMap[enc_idx]))    // Voice browser: open, keep, save
+        if (pdEncoderPush(&encMap[enc_idx]) || // Tone parameter: back to its default
+            syxEncoderPush(&encMap[enc_idx]) || // .syx page: import, open
+            vbEncoderPush(&encMap[enc_idx]))    // Tone browser: open, save
         {
             state = encMap[enc_idx].PushAction;
             setEncodersState(state);
@@ -1954,28 +1928,10 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
 
             switch (state)
             {
-            case State::OPPAGE1:
-                state = State::OPPAGE2;
-                singleLED(ledColour::RED, 1);
-                break;
-            case State::OPPAGE2:
-                state = State::OPPAGE3;
-                singleLED(ledColour::RED, 1);
-                break;
-            case State::OPPAGE3:
-                state = State::OPPAGE4;
-                singleLED(ledColour::RED, 1);
-                break;
-            case State::OPPAGE4:
-                state = State::OPPAGE5;
-                singleLED(ledColour::RED, 1);
-                break;
-            case State::OPPAGE5:
-                state = State::OPPAGE6;
-                singleLED(ledColour::RED, 1);
-                break;
-            case State::OPPAGE6:
-                state = State::OPPAGE1;
+            case State::DCOPAGE1:
+            case State::DCOPAGE2:
+            case State::DCOPAGE3:
+                state = nextPage(state, State::DCOPAGE1, State::DCOPAGE3);
                 singleLED(ledColour::RED, 1);
                 break;
             case State::PERFORMANCEPAGE:
@@ -2020,7 +1976,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 singleLED(ledColour::GREEN, 1);
                 break;
             default:
-                state = State::OPPAGE1; // show osc parameters
+                state = State::DCOPAGE1; // Waves
                 singleLED(ledColour::RED, 1);
                 break;
             }
@@ -2030,7 +1986,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             if (keyboardActive)
                 return;
             if (cardStatus && state != State::PERFORMANCERECALL && state != State::PERFORMANCEPAGE &&
-                !inPages(state, State::OPPAGE1, State::OPPAGE6))
+                !inPages(state, State::DCOPAGE1, State::DCOPAGE3))
             {
                 state = State::PERFORMANCERECALL;
                 // Get performances from SD card
@@ -2065,12 +2021,9 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             }
             switch (state)
             {
-            case State::ALGOPAGE1:
-                state = State::ALGOPAGE2;
-                singleLED(ledColour::RED, 2);
-                break;
-            case State::ALGOPAGE2:
-                state = State::ALGOPAGE1;
+            case State::LINEPAGE1:
+            case State::LINEPAGE2:
+                state = nextPage(state, State::LINEPAGE1, State::LINEPAGE2);
                 singleLED(ledColour::RED, 2);
                 break;
             case State::ARPPAGE1:
@@ -2086,7 +2039,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 singleLED(ledColour::OFF, 1);
                 break;
             default:
-                state = State::ALGOPAGE1; // show osc mod parameters
+                state = State::LINEPAGE1; // Lines
                 singleLED(ledColour::RED, 2);
                 break;
             }
@@ -2096,7 +2049,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             if (keyboardActive)
                 return;
             if (state != State::ARPPAGE1 && state != State::ARPPAGE2 &&
-                !inPages(state, State::ALGOPAGE1, State::ALGOPAGE2))
+                !inPages(state, State::LINEPAGE1, State::LINEPAGE2))
             {
                 if (!arpRunning)
                 {
@@ -2149,12 +2102,9 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             }
             switch (state)
             {
-            case State::LFOPAGE1:
-                state = State::LFOPAGE2;
-                singleLED(ledColour::RED, 3);
-                break;
-            case State::LFOPAGE2:
-                state = State::LFOPAGE1;
+            case State::DCWPAGE1:
+            case State::DCWPAGE2:
+                state = nextPage(state, State::DCWPAGE1, State::DCWPAGE2);
                 singleLED(ledColour::RED, 3);
                 break;
             case State::SEQUENCEPAGE:
@@ -2180,7 +2130,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 singleLED(ledColour::GREEN, 3);
                 break;
             default:
-                state = State::LFOPAGE1; // show filter parameters
+                state = State::DCWPAGE1; // Timbre envelope
                 singleLED(ledColour::RED, 3);
                 break;
             }
@@ -2195,7 +2145,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 arpRunning = false;
             }
 
-            if (cardStatus && state != State::SEQUENCERECALL && state != State::SEQUENCEEDIT && !inPages(state, State::LFOPAGE1, State::LFOPAGE2) && !currentSequence.running)
+            if (cardStatus && state != State::SEQUENCERECALL && state != State::SEQUENCEEDIT && !inPages(state, State::DCWPAGE1, State::DCWPAGE2) && !currentSequence.running)
             {
                 state = State::SEQUENCERECALL;
                 loadSequenceNames();
@@ -2246,12 +2196,10 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             }
             switch (state)
             {
+            case State::VIBPAGE:
             case State::CTRLPAGE1:
-                state = State::CTRLPAGE2;
-                singleLED(ledColour::RED, 4);
-                break;
             case State::CTRLPAGE2:
-                state = State::CTRLPAGE1;
+                state = nextPage(state, State::VIBPAGE, State::CTRLPAGE2);
                 singleLED(ledColour::RED, 4);
                 break;
             case State::MIDIPAGE:
@@ -2263,7 +2211,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 singleLED(ledColour::OFF, 1);
                 break;
             default:
-                state = State::CTRLPAGE1; // show filter mod parameters
+                state = State::VIBPAGE; // Vibrato
                 singleLED(ledColour::RED, 4);
                 break;
             }
@@ -2272,7 +2220,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
         {
             if (keyboardActive)
                 return;
-            if (state != State::MIDIPAGE && !inPages(state, State::CTRLPAGE1, State::CTRLPAGE2))
+            if (state != State::MIDIPAGE && !inPages(state, State::VIBPAGE, State::CTRLPAGE2))
             {
                 state = State::MIDIPAGE;
                 singleLED(ledColour::GREEN, 4);
@@ -2304,12 +2252,10 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
             }
             switch (state)
             {
-            case State::ENVPAGE1:
-                state = State::TONEPAGE1;
-                singleLED(ledColour::RED, 5);
-                break;
-            case State::TONEPAGE1:
-                state = State::ENVPAGE1;
+            case State::DCAPAGE1:
+            case State::DCAPAGE2:
+            case State::DCAPAGE3:
+                state = nextPage(state, State::DCAPAGE1, State::DCAPAGE3);
                 singleLED(ledColour::RED, 5);
                 break;
             case State::SETTINGS:
@@ -2321,7 +2267,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
                 singleLED(ledColour::OFF, 1);
                 break;
             default:
-                state = State::ENVPAGE1; // show the envelope macros
+                state = State::DCAPAGE1; // Amp envelope
                 singleLED(ledColour::RED, 5);
                 break;
             }
@@ -2330,7 +2276,7 @@ FLASHMEM void buttonCallback(unsigned button_idx, int buttonStatus)
         {
             if (keyboardActive)
                 return;
-            if (state != State::SETTINGS && !inPages(state, State::ENVPAGE1, State::TONEPAGE1))
+            if (state != State::SETTINGS && !inPages(state, State::DCAPAGE1, State::DCAPAGE3))
             {
                 switch (state)
                 {
@@ -2715,8 +2661,8 @@ FLASHMEM void CPUMonitor()
         return;
     sincePrint = 0;
 
-    CpuGroup cg_fm, cg_mix, cg_ens, cg_rev, cg_out;
-    cg_fm.add(global.dexed);
+    CpuGroup cg_pd, cg_mix, cg_ens, cg_rev, cg_out;
+    cg_pd.add(global.pd);
     cg_mix.add(global.volumeMixer);
     cg_mix.add(global.ensembleEffectMixerL);
     cg_mix.add(global.ensembleEffectMixerR);
@@ -2732,24 +2678,48 @@ FLASHMEM void CPUMonitor()
     // Stack is the most the display thread has used, out of DISPLAY_THREAD_STACK.
     Serial.printf("CPU %.1f/%.1f%%  MEM %u/%u  Display stack %u/%u |", AudioProcessorUsage(), AudioProcessorUsageMax(),
                   (unsigned)AudioMemoryUsage(), (unsigned)AudioMemoryUsageMax(), (unsigned)displayStackUsed(), (unsigned)DISPLAY_THREAD_STACK);
-    cg_fm.print(F("dexed"));
+    cg_pd.print(F("pd"));
     cg_mix.print(F("mix"));
     cg_ens.print(F("ensemble"));
     cg_rev.print(F("reverb"));
     cg_out.print(F("out"));
-    Serial.printf(" notes %u xrun %u render max %uus", (unsigned)global.dexed.getNumNotesPlaying(), (unsigned)global.dexed.getXRun(), (unsigned)global.dexed.getRenderTimeMax());
-    global.dexed.resetRenderTimeMax();
+    Serial.printf(" notes %u render max %uus", (unsigned)global.pd.engine.notesPlaying(), (unsigned)global.pd.getRenderTimeMax());
+    global.pd.resetRenderTimeMax();
     Serial.println();
     AudioProcessorUsageMaxReset();
 }
 
 // Screenshot for development: send 'S' over USB serial and the frame buffer comes back as
 // "SCREEN320x240\n" and 320 x 240 RGB565 pixels, little endian (tools/screenshot.py saves a PNG)
+// Also for development, to test the pages without the buttons:
+//   'P' and a byte: go to that page (State value)
+//   'E', a byte (encoder: 0 TR, 1 BR, 2 TL, 3 BL, as ENC_*) and a signed byte: turn it that many steps
+//   'U' and a byte (encoder 0-3): push it
 FLASHMEM void serviceScreenshot()
 {
     if (!Serial.available())
         return;
-    if (Serial.read() != 'S')
+    int cmd = Serial.read();
+    if (cmd == 'P' || cmd == 'E' || cmd == 'U')
+    {
+        uint8_t arg[2] = {0, 0};
+        uint8_t need = cmd == 'E' ? 2 : 1;
+        elapsedMillis waited;
+        for (uint8_t i = 0; i < need && waited < 200;)
+            if (Serial.available())
+                arg[i++] = Serial.read();
+        if (cmd == 'P')
+        {
+            state = (State)arg[0];
+            setEncodersState(state);
+        }
+        else if (arg[0] < 4 && cmd == 'E')
+            encoderCallback(arg[0] + 4, 0, (int8_t)arg[1]);
+        else if (arg[0] < 4)
+            encoderButtonCallback(arg[0] + 4, HIGH);
+        return;
+    }
+    if (cmd != 'S')
         return;
     uint16_t *fb = tft.getFrameBuffer();
     if (!fb)
@@ -2806,8 +2776,8 @@ void loop()
         for (uint8_t i = 0; i < MIDI_READS_PER_LOOP && MIDI.read(midiChannel); i++)
             ;
         sdCardDetect();
-        fmServiceSysex();    // DX7 voice or bank received
-        fmServiceSyxFiles(); // .syx import/export chosen on the .syx page
+        czServiceSysex();    // CZ tone received
+        czServiceSyxFiles(); // .syx import chosen on the .syx page
         sequencerLEDs();
         // MIDI clock lost without a Stop (cable pulled, DAW closed): stop following it,
         // otherwise the sequencer waits for it for ever
@@ -2828,7 +2798,7 @@ void loop()
             if (state == State::REINITIALISE)
                 state = reinitRestoreState;
         }
-        // CPU (total and by group), audio memory, display stack and Dexed figures to USB serial, once a second
+        // CPU (total and by group), audio memory, display stack and engine figures to USB serial, once a second
         CPUMonitor();
         loopCount = 0;
     }
@@ -2838,7 +2808,7 @@ void loop()
     // oscillators of voices that have stopped sounding
     groupvec[activeGroupIndex]->serviceVoices();
     checkPendingPatchRecall();
-    fmServiceVoiceBrowser(); // Voice chosen on the voice browser
+    pdServiceVoiceBrowser(); // Tone chosen on the tone browser
     serviceFirmwareUpdate();
     static uint32_t overloadsReported = 0;
     if (global.cpuGuard.overloads != overloadsReported)

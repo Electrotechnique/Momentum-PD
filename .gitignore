@@ -3,3 +3,6 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+test/host/pd_test
+test/host/pd_test.exe
+test/host/out/

@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include "Constants.h"
 #include "MidiCC.h"
-#include "FMCodes.h"
+#include "PDCodes.h"
 
 const uint8_t PARAMETERSFORENCS = 60;
 const char *ParameterStrMap[256] = {};
@@ -128,13 +128,13 @@ FLASHMEM void assignStrings()
 
 FLASHMEM void assignParametersForPerformanceEncoders()
 {
-    // Voice-wide parameters only: operator parameters follow the operator selected on the Op pages
-    const uint8_t params[] = {noencoder, FM_PARAM_BASE + FMP_ALGORITHM, FM_PARAM_BASE + FMP_FEEDBACK,
-                              FM_PARAM_BASE + FMP_LFOSPEED, FM_PARAM_BASE + FMP_LFODELAY, FM_PARAM_BASE + FMP_LFOPMD,
-                              FM_PARAM_BASE + FMP_LFOAMD, FM_PARAM_BASE + FMP_LFOWAVE, FM_PARAM_BASE + FMP_TRANSPOSE,
-                              FM_PARAM_BASE + FMP_MWRANGE, FM_PARAM_BASE + FMP_ATRANGE,
-                              FM_PARAM_BASE + FMP_MACRO_ATTACK, FM_PARAM_BASE + FMP_MACRO_DECAY,
-                              FM_PARAM_BASE + FMP_MACRO_DECAY2, FM_PARAM_BASE + FMP_MACRO_RELEASE, CCglide, CCfilterfreq, CCfilterres,
+    // Tone-wide parameters only: line and envelope parameters follow the line and step selected
+    // on their pages
+    const uint8_t params[] = {noencoder, PD_PARAM_BASE + PDP_VIB_RATE, PD_PARAM_BASE + PDP_VIB_DEPTH,
+                              PD_PARAM_BASE + PDP_VIB_DELAY, PD_PARAM_BASE + PDP_VIB_WAVE, PD_PARAM_BASE + PDP_DETUNE_FINE,
+                              PD_PARAM_BASE + PDP_DETUNE_NOTE, PD_PARAM_BASE + PDP_OCTAVE, PD_PARAM_BASE + PDP_LINESELECT,
+                              PD_PARAM_BASE + PDP_MODULATION, PD_PARAM_BASE + PDP_MWRANGE, PD_PARAM_BASE + PDP_ATRANGE,
+                              PD_PARAM_BASE + PDP_VEL_AMP, PD_PARAM_BASE + PDP_VEL_TIMBRE, CCglide,
                               pitchbendrange, CCmonomode, CCensemblefxamt, CCensemblefxmix, CCensemblefxdepth,
                               CCensemblefxdelay, CCreverbfxtime, CCreverbfxmix, CCreverbfxdamping, CCreverbfxbasscut};
     for (uint8_t i = 0; i < PARAMETERSFORENCS; i++)

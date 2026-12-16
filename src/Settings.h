@@ -131,6 +131,7 @@ FLASHMEM void settingsTuning(int index, const char *value)
 {
   tuningCents = atoi(value);
   tuningCentsFrac = 1.0f + (tuningCents * CENTSFRAC);
+  groupvec[activeGroupIndex]->setMasterTune(tuningCents);
   storeTuning(tuningCents);
 }
 

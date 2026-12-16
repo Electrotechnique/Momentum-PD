@@ -5,7 +5,7 @@
 #include <ArduinoJson.h>
 
 FLASHMEM void deletePatch(uint8_t bank, uint8_t index);
-FLASHMEM void storeVoiceInCurrentPatch(); // main.cpp: copies the engine voice into currentPatch
+FLASHMEM void storeToneInCurrentPatch(); // main.cpp: copies the engine's tone into currentPatch
 FLASHMEM boolean savePatch(uint8_t bankIndex, uint8_t index);
 
 uint8_t tempBankIndex = 0;
@@ -300,7 +300,7 @@ FLASHMEM void checkSDCardStructure()
   {
     SD.mkdir(PERFORMANCE_FOLDER_NAME);
   }
-  if (!SD.exists("SYX/")) // DX7 .syx files: the voice browser and import (FMSyx.h)
+  if (!SD.exists("SYX/")) // CZ .syx files: the tone browser and import (CZSyx.h)
   {
     SD.mkdir("SYX");
   }
@@ -375,19 +375,19 @@ FLASHMEM boolean loadPatch(uint8_t bank, uint32_t filename)
   strlcpy(currentPatch.PatchName, doc["PatchName"] | "", sizeof(currentPatch.PatchName));
   currentPatch.UID = doc["UID"];
 
-  // The DX7 voice, 155 bytes as hex. Patches without one (from the subtractive Momentum)
-  // load as the init voice with their name and effects.
-  const char *hex = doc["Voice"] | "";
-  currentPatch.VoiceValid = strlen(hex) == FM_PATCH_VOICE_SIZE * 2;
-  for (uint8_t i = 0; currentPatch.VoiceValid && i < FM_PATCH_VOICE_SIZE; i++)
+  // The tone, packed (pdPackTone()) as hex. Patches without one (from the subtractive Momentum
+  // or Momentum-Dexed) load as the init tone with their name and effects.
+  const char *hex = doc["Tone"] | "";
+  currentPatch.ToneValid = strlen(hex) == PD_PACKED_SIZE * 2;
+  for (uint8_t i = 0; currentPatch.ToneValid && i < PD_PACKED_SIZE; i++)
   {
     char byteStr[3] = {hex[i * 2], hex[i * 2 + 1], 0};
-    currentPatch.Voice[i] = (uint8_t)strtoul(byteStr, nullptr, 16);
+    currentPatch.Tone[i] = (uint8_t)strtoul(byteStr, nullptr, 16);
   }
-  currentPatch.OpEnabled = doc["OpEnabled"] | 0x3F;
-  currentPatch.EngineType = min(2, doc["EngineType"] | 1); // Mark I for patches saved before it was saved
-  for (uint8_t i = 0; i < 4; i++)
-    currentPatch.EnvMacro[i] = min(100, doc["EnvMacro"][i] | 50);
+  if (currentPatch.ToneValid && currentPatch.Tone[0] != PD_PACKED_VERSION)
+    currentPatch.ToneValid = false;
+  currentPatch.VelocityAmp = min(9, doc["VelocityAmp"] | 0);
+  currentPatch.VelocityTimbre = min(9, doc["VelocityTimbre"] | 0);
   currentPatch.PitchBend = doc["PitchBend"] | 2;
   currentPatch.ModWheelRange = doc["ModWheelRange"] | 50;
   currentPatch.ModWheelTarget = doc["ModWheelTarget"] | 1;
@@ -395,8 +395,6 @@ FLASHMEM boolean loadPatch(uint8_t bank, uint32_t filename)
   currentPatch.AftertouchTarget = doc["AftertouchTarget"] | 0;
   currentPatch.MonophonicMode = (doc["MonophonicMode"] | 0) ? 1 : 0;
   currentPatch.PortamentoTime = doc["PortamentoTime"] | 0;
-  currentPatch.FilterFreq = doc["ToneCutoff"] | 127;
-  currentPatch.FilterRes = doc["ToneResonance"] | 0;
   currentPatch.EnsembleEffectAmt = doc["EnsembleEffectAmt"] | 8;
   currentPatch.EnsembleEffectMix = doc["EnsembleEffectMix"] | 0;
   currentPatch.ReverbEffectTime = doc["ReverbEffectTime"] | 8;
@@ -452,27 +450,14 @@ FLASHMEM boolean savePatch(uint8_t bankIndex, uint8_t index)
   StaticJsonDocument<2048> doc;
   doc["PatchName"] = currentPatch.PatchName;
 
-  doc["Engine"] = "FM";
-  // The DX7 voice from the engine, with the patch name as its 10 character voice name
-  storeVoiceInCurrentPatch();
-  for (uint8_t i = 0; i < 10; i++)
-  {
-    char c = currentPatch.PatchName[i];
-    if (c == 0)
-      memset(&currentPatch.Voice[145 + i], ' ', 10 - i);
-    if (c == 0)
-      break;
-    currentPatch.Voice[145 + i] = (c >= 32 && c < 127) ? c : ' ';
-  }
-  char hex[FM_PATCH_VOICE_SIZE * 2 + 1];
-  for (uint8_t i = 0; i < FM_PATCH_VOICE_SIZE; i++)
-    snprintf(&hex[i * 2], 3, "%02X", currentPatch.Voice[i]);
-  doc["Voice"] = hex;
-  doc["OpEnabled"] = currentPatch.OpEnabled;
-  doc["EngineType"] = currentPatch.EngineType;
-  JsonArray envMacro = doc.createNestedArray("EnvMacro");
-  for (uint8_t i = 0; i < 4; i++)
-    envMacro.add(currentPatch.EnvMacro[i]);
+  doc["Engine"] = "PD";
+  storeToneInCurrentPatch(); // The tone from the engine, with any edits
+  char hex[PD_PACKED_SIZE * 2 + 1];
+  for (uint8_t i = 0; i < PD_PACKED_SIZE; i++)
+    snprintf(&hex[i * 2], 3, "%02X", currentPatch.Tone[i]);
+  doc["Tone"] = hex;
+  doc["VelocityAmp"] = currentPatch.VelocityAmp;
+  doc["VelocityTimbre"] = currentPatch.VelocityTimbre;
   doc["PitchBend"] = currentPatch.PitchBend;
   doc["ModWheelRange"] = currentPatch.ModWheelRange;
   doc["ModWheelTarget"] = currentPatch.ModWheelTarget;
@@ -480,8 +465,6 @@ FLASHMEM boolean savePatch(uint8_t bankIndex, uint8_t index)
   doc["AftertouchTarget"] = currentPatch.AftertouchTarget;
   doc["MonophonicMode"] = currentPatch.MonophonicMode;
   doc["PortamentoTime"] = currentPatch.PortamentoTime;
-  doc["ToneCutoff"] = currentPatch.FilterFreq;
-  doc["ToneResonance"] = currentPatch.FilterRes;
   doc["EnsembleEffectAmt"] = currentPatch.EnsembleEffectAmt;
   doc["EnsembleEffectMix"] = currentPatch.EnsembleEffectMix;
   doc["ReverbEffectTime"] = currentPatch.ReverbEffectTime;

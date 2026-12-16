@@ -354,7 +354,7 @@ FLASHMEM void configureCCreverbfxbasscut(EncoderMappingStruct *enc, State st = S
 
 
 
-#include "FMEdit.h"
+#include "PDEdit.h"
 
 FLASHMEM void setDefaultValue(EncoderMappingStruct *enc)
 {
@@ -366,7 +366,7 @@ FLASHMEM void setDefaultValue(EncoderMappingStruct *enc)
 FLASHMEM void setEncodersState(State s)
 {
     LockGuard lock(displayLock); // The display renders from encMap
-    if (setFMEncodersState(s))
+    if (setPDEncodersState(s))
         return;
     switch (s)
     {
@@ -1011,7 +1011,7 @@ FLASHMEM void setEncodersState(State s)
         encMap[ENC_TL].Push = true;
         encMap[ENC_TL].PushAction = State::MAIN;
 
-        // DX7 .syx import/export (Cancel is on that page)
+        // CZ .syx import (Cancel is on that page)
         encMap[ENC_TR].active = true;
         encMap[ENC_TR].Parameter = syxPage;
         encMap[ENC_TR].ShowValue = false;
@@ -1152,21 +1152,15 @@ FLASHMEM void setEncodersState(State s)
 FLASHMEM void setConfigurationForCC(uint8_t enc, uint8_t cc)
 {
     LockGuard lock(displayLock); // The display renders from encMap
-    if (isFMParam(cc))
+    if (isPDParam(cc))
     {
-        configureFM(&encMap[enc], cc - FM_PARAM_BASE, State::PERFORMANCEPAGE);
+        configurePD(&encMap[enc], cc - PD_PARAM_BASE, State::PERFORMANCEPAGE);
         return;
     }
     switch (cc)
     {
     case CCglide:
         configurePortamento(&encMap[enc], State::PERFORMANCEPAGE);
-        break;
-    case CCfilterfreq:
-        configureCutoff(&encMap[enc], State::PERFORMANCEPAGE);
-        break;
-    case CCfilterres:
-        configureResonance(&encMap[enc], State::PERFORMANCEPAGE);
         break;
     case pitchbendrange:
         configurePitchBendRange(&encMap[enc], State::PERFORMANCEPAGE);

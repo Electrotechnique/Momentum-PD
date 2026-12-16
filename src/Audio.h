@@ -63,7 +63,7 @@
 #include "effect_platereverb.h" //Stereo plate reverb from hexefx_audiolib_i16 (trimmed local version)
 #include "filter_dcblock.h"  //Local version
 #include "mixer.h"
-#include <synth_dexed.h> //Dexed FM engine (Synth_Dexed library, GPLv3)
+#include "synth_pd.h"     //Phase distortion engine (PDEngine)
 #include "output_i2s.h"
 #include "Oscilloscope.h"
 #include "analyze_peak.h"

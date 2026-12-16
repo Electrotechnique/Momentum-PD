@@ -40,7 +40,7 @@ void ledAnimation(long millis);
 
 constexpr unsigned BACKLIGHT = 24; // A10/I2C_SCL1
 
-// Scoped: Synth_Dexed has a global OFF
+// Scoped: libraries may have a global OFF
 enum class ledColour
 {
   RED,

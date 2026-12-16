@@ -1,10 +1,10 @@
 /*
-  Momentum FM audio graph
+  Momentum-PD audio graph
 
-  dexed (mono) --> volumeMixer --> ensemble (stereo) --> ensembleEffectMixerL/R (dry + wet)
+  pd (mono) --> volumeMixer --> ensemble (stereo) --> ensembleEffectMixerL/R (dry + wet)
                --> reverb (stereo) --> I2S (PCM5102A) / USB audio / peak meter
 
-  The Dexed FM engine is Synth_Dexed (https://codeberg.org/dcoredump/Synth_Dexed), GPLv3.
+  pd is the phase distortion engine (PDEngine, synth_pd.h).
   The ensemble and plate reverb are the same effects as the subtractive Momentum.
 */
 
@@ -14,14 +14,12 @@
 #include <vector>
 #include "Constants.h"
 
-// Polyphony of the Dexed engine. Each note costs ~700 bytes (Dx7Note) and CPU while sounding.
-// MicroDexed allows up to 32 on a Teensy 4.x; 16 leaves CPU for the ensemble and reverb. Measure before raising.
-#define FM_MAX_NOTES 16
+// Polyphony of the phase distortion engine: PD_MAX_VOICES (PDEngine.h)
 
 struct Global
 {
 public:
-    AudioSynthDexed dexed{FM_MAX_NOTES, 44100};
+    AudioSynthPD pd;
     AudioMixer4TS volumeMixer;
     AudioEffectEnsemble ensemble;
     AudioMixer4TS ensembleEffectMixerL;
@@ -34,7 +32,7 @@ public:
     AudioOutputI2S i2s;
 
     AudioConnection connectionsArray[15] = {
-        {dexed, 0, volumeMixer, 0},
+        {pd, 0, volumeMixer, 0},
         {volumeMixer, 0, ensemble, 0},
         {ensemble, 0, ensembleEffectMixerL, 1},
         {ensemble, 1, ensembleEffectMixerR, 1},
@@ -49,7 +47,7 @@ public:
         {reverb, 1, usbAudio, 1},
         {reverb, 0, cpuGuard, 0}, // Only so it runs every update
         // Scope taps the engine before the effects for a clean trace
-        {dexed, 0, scope, 0}};
+        {pd, 0, scope, 0}};
 
     Global(float mixerLevel)
     {
@@ -66,9 +64,9 @@ public:
         volumeMixer.gain(3, 0);
     }
 
-    inline int maxVoices() { return FM_MAX_NOTES; }
+    inline int maxVoices() { return PD_MAX_VOICES; }
     inline int maxTimbre() { return 1; }
-    inline int maxVoicesPerGroup() { return FM_MAX_NOTES; }
+    inline int maxVoicesPerGroup() { return PD_MAX_VOICES; }
     inline int maxTimbres() { return 1; }
 };
 

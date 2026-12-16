@@ -186,22 +186,21 @@ typedef enum State
   DELETEMSG,             // Delete patch message page
   SETTINGS,              // Settings page
   SETTINGSVALUE,         // Settings page
-  OPPAGE1,               // FM operator: frequency
-  OPPAGE2,               // FM operator: detune, output level, on/off
-  OPPAGE3,               // FM operator: sensitivities
-  OPPAGE4,               // FM operator: envelope
-  OPPAGE5,               // FM operator: keyboard level scaling
-  OPPAGE6,               // FM operator: scaling curves
-  ALGOPAGE1,             // FM algorithm, feedback, osc sync, transpose
-  ALGOPAGE2,             // FM pitch envelope
-  LFOPAGE1,              // FM LFO speed, delay, depths
-  LFOPAGE2,              // FM LFO wave, sync, pitch mod sensitivity
+  DCOPAGE1,              // Waves and octave of a line
+  DCOPAGE2,              // Pitch envelope (DCO) steps
+  DCOPAGE3,              // Pitch envelope sustain and end
+  LINEPAGE1,             // Line select, ring/noise modulation, line 1 out
+  LINEPAGE2,             // Detune
+  DCWPAGE1,              // Timbre envelope (DCW) steps
+  DCWPAGE2,              // Timbre key follow, sustain and end
+  VIBPAGE,               // Vibrato
   CTRLPAGE1,             // Pitch bend, mono, portamento
   CTRLPAGE2,             // Mod wheel and aftertouch
-  ENVPAGE1,              // Envelope macros: attack, decay, decay 2, release of all operators
-  TONEPAGE1,             // Output filter and engine
-  SYXPAGE,               // DX7 .syx files on the SD card: import and export
-  VOICEBROWSER,          // DX7 voices from the .syx files, played as they're chosen (from Recall)
+  DCAPAGE1,              // Amp envelope (DCA) steps
+  DCAPAGE2,              // Amp key follow, sustain and end
+  DCAPAGE3,              // Velocity
+  SYXPAGE,               // CZ .syx files on the SD card: import
+  VOICEBROWSER,          // CZ tones from the .syx files, played as they're chosen (from Recall)
   FXPAGE1,               // FX parameters
   FXPAGE2,               // FX parameters
   MIDIPAGE,              // MIDI parameters
@@ -238,3 +237,5 @@ typedef enum State
 
 // Pages of one area are consecutive in State
 inline bool inPages(State s, State first, State last) { return s >= first && s <= last; }
+// The page after s in first..last, back to first after last
+inline State nextPage(State s, State first, State last) { return (s >= first && s < last) ? (State)(s + 1) : first; }
