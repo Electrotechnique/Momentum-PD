@@ -10,6 +10,19 @@ MIDI and settings all work as on Momentum.
 CPU (the engine 28%), with the longest audio block 417 µs of the 1451 µs available. What's
 still to be checked on the hardware is in [TESTING.md](TESTING.md).
 
+## Installing
+
+The firmware is `MomentumPD_V1.00.hex` on the
+[release page](https://github.com/Electrotechnique/Momentum-PD/releases/latest).
+
+- **From your browser:** the [web flasher](https://electrotechnique.cc/flash/?synth=momentum&fw=pd)
+  installs Momentum-PD in Chrome, Edge or Opera on a computer, with nothing to install, whatever
+  firmware Momentum has now.
+- **With the Teensy Loader:** open the [Teensy Loader](https://www.pjrc.com/teensy/loader.html),
+  **File > Open HEX File**, choose the `.hex` file, and press the program button on the Teensy.
+- **From the SD card**, once Momentum-PD is installed: copy a new `.hex` file to the root of the
+  card, switch on, and choose **Update**. Settings are kept.
+
 ## Licence
 
 GPLv3 (see LICENSE): the sequencer code comes from MicroDexed, which is GPLv3. It can be built
